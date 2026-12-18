@@ -1,0 +1,71 @@
+@tailwind base; @tailwind components; @tailwind utilities;
+
+/* Themes: light blue (default), cream (fully warm, no blue), dark. Colours are RGB triplets so Tailwind opacity utilities still work. */
+:root, html[data-theme="light"] { --bg: 248 251 255; --surface: 255 255 255; --ink: 23 43 69; --muted: 113 128 150; --line: 220 232 246; --brand: 67 143 232; --brand-dark: 58 130 218; --brand-light: 234 244 255; --accent: 107 184 255; --blob: 107 184 255; --ok: 34 164 119; --ok-soft: 230 246 239; --danger: 200 40 40; --danger-soft: 254 226 226; --bs: solid; color-scheme: light; }
+html[data-theme="cream"] { --bg: 255 249 228; --surface: 255 253 242; --ink: 66 42 20; --muted: 140 112 80; --line: 237 214 140; --brand: 180 83 9; --brand-dark: 146 64 14; --brand-light: 254 243 199; --accent: 245 158 11; --blob: 250 204 21; --ok: 21 128 61; --ok-soft: 236 247 220; --danger: 185 28 28; --danger-soft: 254 226 214; --bs: dashed; color-scheme: light; }
+html[data-theme="dark"] { --bg: 15 23 42; --surface: 30 41 59; --ink: 226 232 240; --muted: 148 163 184; --line: 51 65 85; --brand: 90 167 245; --brand-dark: 59 130 246; --brand-light: 30 58 95; --accent: 107 184 255; --blob: 59 130 246; --ok: 52 211 153; --ok-soft: 6 78 59; --danger: 248 113 113; --danger-soft: 127 29 29; --bs: solid; color-scheme: dark; }
+
+html { -webkit-tap-highlight-color: transparent; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+body { @apply bg-bg text-ink; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+.zh { font-family: SimSun, "Noto Serif SC", "Songti SC", serif; }
+.card { @apply rounded-2xl bg-surface p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md; border: 1px var(--bs) rgb(var(--line)); }
+.glass { background: rgb(var(--surface) / .78); backdrop-filter: blur(14px); border: 1px var(--bs) rgb(var(--line)); box-shadow: 0 10px 40px -14px rgb(var(--brand) / .28); }
+.blob { position: absolute; border-radius: 9999px; filter: blur(70px); opacity: .45; pointer-events: none; background: rgb(var(--blob)) !important; }
+.grad-text { background: linear-gradient(90deg, rgb(var(--brand)), rgb(var(--accent))); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.input { @apply w-full rounded-xl bg-surface px-3 py-2 text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand; border: 1px solid rgb(var(--line)); }
+.btn { @apply relative inline-flex items-center justify-center gap-1.5 overflow-hidden rounded-xl px-4 py-2 text-sm text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand; border: 1px solid rgb(var(--line)); background-image: linear-gradient(180deg, rgb(var(--surface)), rgb(var(--brand-light))); box-shadow: 0 1px 3px rgb(0 0 0 / .08); transition: transform .12s ease, box-shadow .2s ease; touch-action: manipulation; }
+.btn:hover { box-shadow: 0 4px 14px -4px rgb(var(--brand) / .45); }
+.btn:active { transform: scale(.95); }
+.btn:disabled { opacity: .7; cursor: wait; }
+.btn-primary { color: #fff; border-color: rgb(var(--brand-dark)); background-image: linear-gradient(180deg, rgb(var(--accent)) 0%, rgb(var(--brand)) 52%, rgb(var(--brand-dark)) 100%); box-shadow: inset 0 1px 0 rgb(255 255 255 / .55), 0 10px 22px -8px rgb(var(--brand) / .8); }
+.btn-primary::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 35%, rgb(255 255 255 / .6) 50%, transparent 65%); transform: translateX(-130%); pointer-events: none; }
+.btn-primary:hover::after { transform: translateX(130%); transition: transform .8s ease; }
+.spin { display: inline-block; width: 14px; height: 14px; border-radius: 9999px; border: 2px solid rgb(255 255 255 / .45); border-top-color: #fff; animation: spin .7s linear infinite; }
+.btn:not(.btn-primary) .spin { border-color: rgb(var(--line)); border-top-color: rgb(var(--brand)); }
+.skel { border-radius: 16px; background: linear-gradient(90deg, rgb(var(--brand-light)) 25%, rgb(var(--surface)) 50%, rgb(var(--brand-light)) 75%); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; }
+.enter { animation: enter .35s ease-out both; }
+.float { animation: float 6s ease-in-out infinite; }
+.ring { transition: stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1); }
+.tab-safe { padding-bottom: calc(.5rem + env(safe-area-inset-bottom, 0px)); }
+.side-link { @apply flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted transition hover:bg-brand-light hover:text-ink; }
+.side-link[aria-current="page"] { @apply bg-brand-light font-medium text-brand; box-shadow: inset 3px 0 0 rgb(var(--brand)); }
+.wordcard .back { opacity: 0; transition: opacity .18s; } .wordcard:hover .back, .wordcard:focus-within .back, .wordcard[data-open="true"] .back { opacity: 1; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@keyframes enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@media (prefers-reduced-motion: reduce) { .enter, .skel, .float, .btn-primary::after { animation: none; transition: none; } }
+
+/* ── Collapsible sidebar (state lives on <html data-sb="1"> so it is instant and flash-free) ── */
+.sb { width: 16rem; transition: width .22s cubic-bezier(.4,0,.2,1); }
+html[data-sb="1"] .sb { width: 4.25rem; }
+html[data-sb="1"] .sb-label, html[data-sb="1"] .sb-hide { display: none; }
+html[data-sb="1"] .sb .side-link, html[data-sb="1"] .sb .sb-profile { justify-content: center; padding-inline: .5rem; }
+html[data-sb="1"] .sb .sb-themes { flex-direction: column; align-items: center; }
+html[data-sb="1"] .sb-toggle svg { transform: rotate(180deg); }
+.sb-toggle svg { transition: transform .22s; }
+/* ── Tooltips (small, quiet) ── */
+.tip { position: relative; } .tip > .tip-text { position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s .1s; z-index: 50; font-size: 11px; padding: 3px 8px; border-radius: 6px; background: rgb(var(--ink)); color: rgb(var(--bg)); }
+.tip:hover > .tip-text, .tip:focus-visible > .tip-text { opacity: 1; }
+/* ── Sheets and modals ── */
+.sheet-back { position: fixed; inset: 0; z-index: 60; background: rgb(15 23 42 / .5); backdrop-filter: blur(3px); display: flex; align-items: flex-end; justify-content: center; animation: fade .18s ease-out; }
+.sheet { width: 100%; max-width: 40rem; max-height: 92vh; overflow-y: auto; border-radius: 1.5rem 1.5rem 0 0; background: rgb(var(--surface)); border: 1px var(--bs) rgb(var(--line)); animation: sheet .26s cubic-bezier(.2,.8,.2,1); padding-bottom: env(safe-area-inset-bottom, 0px); }
+@media (min-width: 640px) { .sheet-back { align-items: center; } .sheet { border-radius: 1.5rem; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheet { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.pop { animation: pop .22s cubic-bezier(.2,.9,.3,1.2); } @keyframes pop { from { transform: scale(.92); opacity: 0; } to { transform: none; opacity: 1; } }
+/* ── Compact, app-like on phones ── */
+@media (max-width: 640px) {
+  html { font-size: 15px; }
+  .card { padding: .85rem; border-radius: 1rem; }
+  .btn { padding: .4rem .75rem; font-size: .8125rem; border-radius: .75rem; }
+  main h1[class] { font-size: 1.3rem; line-height: 1.7rem; }
+  main h2[class] { font-size: 1.05rem; }
+  .input { padding: .5rem .7rem; font-size: 16px; }   /* 16px stops iOS zooming into fields */
+  .glass { border-radius: 1.1rem; }
+  * { -webkit-overflow-scrolling: touch; }
+}
+body { overscroll-behavior-y: none; }
+@media (hover: none) { .btn:hover { box-shadow: 0 1px 3px rgb(0 0 0 / .08); } .card:hover { transform: none; } }
+@media print { header, aside, footer, nav, .no-print { display: none !important; } body { background: #fff !important; } .invoice { box-shadow: none !important; border: none !important; } }

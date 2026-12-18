@@ -1,0 +1,32 @@
+import { createHmac } from "node:crypto";
+import * as wp from "web-push";
+const webpush: any = (wp as any).default ?? wp;
+import { verifyStripeSignature, toStripeAmount, fromStripeAmount } from "../src/lib/payments/stripe";
+import { sendPush } from "../src/lib/push";
+import { checkGoogleClaims } from "../src/lib/google-oauth";
+let bad = 0; const ok = (n: string, c: boolean) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) bad++; };
+(async () => {
+  const secret = "whsec_test", body = JSON.stringify({ id: "evt_1", type: "checkout.session.completed" }), now = 1_800_000_000;
+  const sig = (t: number, b = body, s = secret) => `t=${t},v1=${createHmac("sha256", s).update(`${t}.${b}`).digest("hex")}`;
+  ok("stripe: valid signature accepted", verifyStripeSignature(body, sig(now), secret, now));
+  ok("stripe: tampered body rejected", !verifyStripeSignature(body + " ", sig(now), secret, now));
+  ok("stripe: wrong secret rejected", !verifyStripeSignature(body, sig(now, body, "other"), secret, now));
+  ok("stripe: old timestamp (replay) rejected", !verifyStripeSignature(body, sig(now - 1000), secret, now));
+  ok("stripe: missing / garbage header rejected", !verifyStripeSignature(body, null, secret, now) && !verifyStripeSignature(body, "t=abc,v1=zz", secret, now));
+  ok("stripe: any matching v1 signature is enough", verifyStripeSignature(body, `${sig(now)},v1=deadbeef`, secret, now));
+  ok("stripe: amounts convert for normal and zero-decimal currencies", toStripeAmount(1999, "usd") === 1999 && toStripeAmount(150000, "JPY") === 1500 && fromStripeAmount(1500, "jpy") === 150000);
+  const v = webpush.generateVAPIDKeys(); const { createECDH, randomBytes } = await import("node:crypto"); const ecdh = createECDH("prime256v1"); ecdh.generateKeys();
+  const sub = { endpoint: "https://push.example/send/abc", keys: { p256dh: ecdh.getPublicKey().toString("base64url"), auth: randomBytes(16).toString("base64url") } };
+  const d = webpush.generateRequestDetails(sub, JSON.stringify({ title: "t" }), { vapidDetails: { subject: "mailto:a@b.co", publicKey: v.publicKey, privateKey: v.privateKey }, TTL: 60 });
+  ok("push: request is VAPID-signed and encrypted", String(d.headers.Authorization).startsWith("vapid ") && d.headers["Content-Encoding"] === "aes128gcm" && Buffer.isBuffer(d.body) && d.endpoint === sub.endpoint);
+  const gone: string[] = []; const r = await sendPush([{ user_id: "u", endpoint: "https://a", p256dh: "k", auth: "a" }, { user_id: "u", endpoint: "https://b", p256dh: "k", auth: "a" }, { user_id: "u", endpoint: "https://c", p256dh: "k", auth: "a" }], { title: "Hi", body: "There" },
+    { onGone: async (e) => { gone.push(e); }, send: async (s) => { if (s.endpoint === "https://b") throw { statusCode: 410 }; if (s.endpoint === "https://c") throw { statusCode: 500 }; return {}; } });
+  ok("push: delivered, expired device removed, other errors counted", r.sent === 1 && r.gone === 1 && r.failed === 1 && gone.join() === "https://b");
+  const good = { aud: "cid", iss: "https://accounts.google.com", email: "Ann@Example.com", email_verified: "true", exp: now + 100, name: "Ann" };
+  ok("google: valid token accepted, email lowercased", checkGoogleClaims(good, "cid", now)?.email === "ann@example.com");
+  ok("google: token for another app rejected", checkGoogleClaims({ ...good, aud: "other" }, "cid", now) === null);
+  ok("google: unverified email rejected", checkGoogleClaims({ ...good, email_verified: "false" }, "cid", now) === null);
+  ok("google: expired token rejected", checkGoogleClaims({ ...good, exp: now - 5 }, "cid", now) === null);
+  ok("google: wrong issuer rejected", checkGoogleClaims({ ...good, iss: "https://evil.example" }, "cid", now) === null);
+  process.exit(bad ? 1 : 0);
+})();

@@ -1,0 +1,9 @@
+{
+  "id": "mock-001", "title": "Sample mock exam (placeholder)", "description": "Structure example only.",
+  "duration_minutes": 30, "pass_pct": 60, "access_type": "free",
+  "questions": [
+    { "id": "q1", "type": "multiple_choice", "prompt": "What does 示例 mean?", "options": ["example", "teacher", "book"], "correct_answer": "example", "explanation": "示例 means example.", "points": 2 },
+    { "id": "q2", "type": "true_false", "prompt": "你好 means hello.", "options": ["True", "False"], "correct_answer": "True" },
+    { "id": "q3", "type": "fill_blank", "prompt": "Type the pinyin of 你好 (no tones).", "correct_answer": "ni hao" }
+  ]
+}

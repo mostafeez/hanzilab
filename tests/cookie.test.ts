@@ -1,0 +1,10 @@
+import { hasValidAuthCookie } from "../src/lib/auth/cookie";
+let bad = 0; const ok = (n: string, c: boolean) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) bad++; };
+const now = Date.now(), live = JSON.stringify({ access_token: "x", expires_at: Math.floor(now / 1000) + 600 }), dead = JSON.stringify({ access_token: "x", expires_at: Math.floor(now / 1000) - 600 });
+ok("valid session cookie = signed in", hasValidAuthCookie([{ name: "sb-abc-auth-token", value: live }], now));
+ok("expired session cookie = guest", !hasValidAuthCookie([{ name: "sb-abc-auth-token", value: dead }], now));
+ok("no cookie = guest", !hasValidAuthCookie([{ name: "theme", value: "x" }], now));
+ok("garbage cookie = guest", !hasValidAuthCookie([{ name: "sb-abc-auth-token", value: "{{" }], now));
+const b64 = "base64-" + Buffer.from(live).toString("base64url"); ok("base64 cookie format works", hasValidAuthCookie([{ name: "sb-abc-auth-token", value: b64 }], now));
+const half = Math.floor(live.length / 2); ok("chunked cookie is reassembled", hasValidAuthCookie([{ name: "sb-abc-auth-token.1", value: live.slice(half) }, { name: "sb-abc-auth-token.0", value: live.slice(0, half) }], now));
+process.exit(bad ? 1 : 0);

@@ -1,0 +1,22 @@
+import { SignJWT, generateKeyPair, createLocalJWKSet, exportJWK } from "jose";
+import { verifyAccessToken } from "../src/lib/auth/jwt";
+const URL_ = "https://abc.supabase.co", iss = `${URL_}/auth/v1`; let fail = 0;
+const check = (n: string, c: boolean) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fail++; };
+(async () => {
+const { publicKey, privateKey } = await generateKeyPair("ES256"); const jwk = { ...(await exportJWK(publicKey)), alg: "ES256", kid: "k1" };
+const jwks = createLocalJWKSet({ keys: [jwk] });
+const make = (o: { iss?: string; aud?: string; exp?: string } = {}) => new SignJWT({ email: "a@b.c" }).setProtectedHeader({ alg: "ES256", kid: "k1" }).setSubject("user-1").setIssuer(o.iss ?? iss).setAudience(o.aud ?? "authenticated").setExpirationTime(o.exp ?? "1h").sign(privateKey);
+check("valid token verified locally", (await verifyAccessToken(await make(), { url: URL_, jwks }))?.sub === "user-1");
+check("email claim returned", (await verifyAccessToken(await make(), { url: URL_, jwks }))?.email === "a@b.c");
+check("expired token rejected", (await verifyAccessToken(await new SignJWT({}).setProtectedHeader({ alg: "ES256", kid: "k1" }).setSubject("u").setIssuer(iss).setAudience("authenticated").setExpirationTime(Math.floor(Date.now() / 1000) - 60).sign(privateKey), { url: URL_, jwks })) === null);
+check("wrong issuer rejected", (await verifyAccessToken(await make({ iss: "https://evil.example/auth/v1" }), { url: URL_, jwks })) === null);
+check("wrong audience rejected", (await verifyAccessToken(await make({ aud: "anon" }), { url: URL_, jwks })) === null);
+const other = await generateKeyPair("ES256"); const forged = await new SignJWT({}).setProtectedHeader({ alg: "ES256", kid: "k1" }).setSubject("admin").setIssuer(iss).setAudience("authenticated").setExpirationTime("1h").sign(other.privateKey);
+check("token signed by another key rejected", (await verifyAccessToken(forged, { url: URL_, jwks })) === null);
+const secret = "s3cret-s3cret-s3cret-s3cret-s3cret!!"; const hs = await new SignJWT({}).setProtectedHeader({ alg: "HS256" }).setSubject("user-2").setIssuer(iss).setAudience("authenticated").setExpirationTime("1h").sign(new TextEncoder().encode(secret));
+check("legacy HS256 token verified with the secret", (await verifyAccessToken(hs, { url: URL_, secret }))?.sub === "user-2");
+check("HS256 token without a secret falls back (null)", (await verifyAccessToken(hs, { url: URL_ })) === null);
+check("HS256 with the wrong secret rejected", (await verifyAccessToken(hs, { url: URL_, secret: "wrong-wrong-wrong-wrong-wrong-wrong!!" })) === null);
+check("garbage rejected", (await verifyAccessToken("not.a.jwt", { url: URL_, jwks })) === null);
+process.exit(fail ? 1 : 0);
+})();

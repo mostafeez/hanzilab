@@ -1,0 +1,48 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requirePermission, hasPerm } from "@/lib/auth/guard";
+import SubmitButton from "@/components/SubmitButton";
+import MarkSeen from "@/components/MarkSeen";
+import Icon from "@/components/Icon";
+import { fmtDate, fmtDateTime, money } from "@/lib/format";
+import { reviewPayment } from "../../ops-actions";
+export const dynamic = "force-dynamic"; export const metadata = { title: "Payment" };
+const chip: Record<string, string> = { pending: "bg-brand-light text-brand", approved: "bg-ok-soft text-ok", rejected: "bg-danger-soft text-danger", refunded: "bg-brand-light text-muted" };
+
+export default async function PaymentPage({ params, searchParams }: { params: { id: string }; searchParams: { ok?: string; err?: string } }) {
+  const { sb } = await requirePermission("payments.read");
+  const { data: d } = await sb.rpc("admin_payment_detail", { p_id: params.id }); if (!d) notFound();
+  const canWrite = await hasPerm("payments.write"); const p = d.payment, u = d.user, pl = d.plan;
+  const [signed, dupes, mf] = await Promise.all([p.proof_path ? sb.storage.from("payment-proofs").createSignedUrl(p.proof_path, 600) : Promise.resolve({ data: null }),
+    p.payer_account ? sb.from("payments").select("id", { count: "exact", head: true }).eq("payer_account", p.payer_account).neq("user_id", p.user_id) : Promise.resolve({ count: 0 }),
+    p.method_id ? sb.from("payment_methods").select("fields").eq("id", p.method_id).maybeSingle() : Promise.resolve({ data: null })]);
+  const labels = new Map((((mf as any).data?.fields ?? []) as { key: string; label: string }[]).map((f) => [f.key, f.label])); const details = Object.entries((p.details ?? {}) as Record<string, string>);
+  const url = signed.data?.signedUrl, isPdf = p.proof_path?.endsWith(".pdf"), pendingOthers = d.history.filter((h: any) => h.status === "pending").length;
+  const future = p.paid_at && new Date(p.paid_at) > new Date();
+  const checks: [boolean, string, string][] = [
+    [d.has_proof || p.provider !== "manual", p.provider === "manual" ? "Payment proof attached" : "Paid online", p.provider === "manual" ? (d.has_proof ? "Open the file below and confirm the amount, date and receiver." : "No proof file was found.") : "Card payments are confirmed automatically by the payment provider; no proof is needed."],
+    [d.amount_matches_plan, "Amount matches the plan price", `${money(p.amount_cents, p.currency)} recorded from the plan. Compare it with the amount shown in the proof.`],
+    [u.status === "active", "Student account is active", `Account status: ${u.status}.`],
+    [!future && !!p.paid_at, "Payment date is valid", p.paid_at ? `Date entered: ${fmtDate(p.paid_at)}${future ? " (in the future)" : ""}.` : "No payment date entered."],
+    [(dupes.count ?? 0) === 0, "Sender account not used by other students", (dupes.count ?? 0) === 0 ? "No other student used this sender number." : `${dupes.count} other student payment(s) use the same sender number.`],
+    [pendingOthers === 0, "No other pending payment from this student", pendingOthers === 0 ? "This is their only pending payment." : `${pendingOthers} other payment(s) are also pending.`],
+  ];
+  return (<div className="mx-auto max-w-5xl space-y-6">{p.status === "pending" && <MarkSeen id={p.id} />}
+    <Link href="/control-center/payments" className="inline-flex items-center gap-1 text-sm text-brand"><Icon name="left" size={14} />All payments</Link>
+    {searchParams.ok && <p role="status" className="rounded-xl bg-ok-soft p-3 text-sm text-ok">{searchParams.ok}</p>}{searchParams.err && <p role="alert" className="rounded-xl bg-danger-soft p-3 text-sm text-danger">{searchParams.err}</p>}
+    <div className="card flex flex-wrap items-center gap-4"><div className="mr-auto"><h1 className="text-2xl font-bold">{money(p.amount_cents, p.currency)} · {pl.name}</h1><p className="text-sm text-muted">Submitted {fmtDateTime(p.created_at, "UTC")} · reference <span className="font-mono">{p.reference}</span></p></div><span className={`rounded-full px-3 py-1 text-sm ${chip[p.status]}`}>{p.status}</span></div>
+    <div className="grid gap-6 lg:grid-cols-2">
+      <section className="card"><h2 className="mb-3 font-semibold">Student</h2><dl className="grid grid-cols-2 gap-2 text-sm"><dt className="text-muted">Name</dt><dd><Link href={`/control-center/users/${u.id}`} className="text-brand">{u.display_name ?? "-"}</Link></dd><dt className="text-muted">User ID</dt><dd className="font-mono">HL-{String(u.student_no).padStart(5, "0")}</dd><dt className="text-muted">Email</dt><dd className="break-all">{u.email}</dd><dt className="text-muted">Country</dt><dd>{u.country ?? "-"}</dd><dt className="text-muted">Joined</dt><dd>{fmtDate(u.joined)}</dd><dt className="text-muted">Premium now</dt><dd>{d.premium_now ? "Yes" : "No"}</dd></dl></section>
+      <section className="card"><h2 className="mb-3 font-semibold">Payment details</h2><dl className="grid grid-cols-2 gap-2 text-sm"><dt className="text-muted">Invoice</dt><dd className="font-mono text-xs">{p.invoice_no}</dd><dt className="text-muted">Plan</dt><dd>{pl.name} ({pl.duration_days ? `${pl.duration_days} days` : "no expiry"})</dd><dt className="text-muted">Method</dt><dd>{p.method}</dd>
+        {details.map(([k, v]) => <><dt key={k + "k"} className="text-muted">{labels.get(k) ?? k}</dt><dd key={k + "v"} className="break-all">{v}</dd></>)}
+        <dt className="text-muted">Plan price</dt><dd>{money(p.original_cents ?? p.amount_cents + (p.discount_cents ?? 0), p.currency)}</dd>{p.promo_code && <><dt className="text-muted">Promo code</dt><dd><span className="font-mono">{p.promo_code}</span> (-{money(p.discount_cents, p.currency)})</dd></>}<dt className="text-muted">Student paid</dt><dd className="font-semibold">{money(p.amount_cents, p.currency)}</dd>
+        <dt className="text-muted">Student note</dt><dd>{p.note ?? "-"}</dd>{p.reviewed_at && <><dt className="text-muted">Reviewed</dt><dd>{fmtDateTime(p.reviewed_at, "UTC")}</dd><dt className="text-muted">Review note</dt><dd>{p.review_note ?? "-"}</dd></>}</dl>
+        <div className="mt-3 flex flex-wrap gap-2"><Link href={`/student/invoice/${p.id}`} className="btn px-3 py-1 text-xs"><Icon name="file" size={13} />View invoice</Link><a href={`/student/invoice/${p.id}/pdf`} className="btn px-3 py-1 text-xs"><Icon name="download" size={13} />PDF</a></div></section></div>
+    <section className="card"><h2 className="mb-3 font-semibold">Checklist: check each item before approving</h2><ul className="space-y-2">{checks.map(([ok, t, note]) => (<li key={t} className="flex gap-3 text-sm"><span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full ${ok ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger"}`}><Icon name={ok ? "check" : "x"} size={12} /></span><span><b>{t}</b><span className="block text-muted">{note}</span></span></li>))}</ul></section>
+    <section className="card"><h2 className="mb-3 font-semibold">Payment proof</h2>{!url ? <p className="text-sm text-muted">No proof available.</p> : isPdf ? <div><a href={url} target="_blank" rel="noopener noreferrer" className="btn"><Icon name="file" size={16} />Open PDF proof</a><iframe src={url} title="Payment proof" className="mt-3 h-96 w-full rounded-xl border border-line" /></div> : <a href={url} target="_blank" rel="noopener noreferrer"><img src={url} alt="Payment proof submitted by the student" className="max-h-[32rem] rounded-xl border border-line object-contain" /></a>}<p className="mt-2 text-xs text-muted">The link is private and expires in 10 minutes.</p></section>
+    {d.history.length > 0 && <section><h2 className="mb-2 font-semibold">Other payments by this student</h2><div className="space-y-2">{d.history.map((h: any) => <Link key={h.id} href={`/control-center/payments/${h.id}`} prefetch={false} className="card flex items-center gap-3 py-3 text-sm"><span className="mr-auto">{money(h.amount_cents, h.currency)} · {fmtDate(h.created_at)}</span><span className={`rounded-full px-2.5 py-0.5 text-xs ${chip[h.status]}`}>{h.status}</span></Link>)}</div></section>}
+    {canWrite && (p.status === "pending" || p.status === "approved") && <section className="card"><h2 className="mb-3 font-semibold">Decision</h2>
+      {p.status === "pending" ? <div className="grid gap-4 md:grid-cols-2"><form action={reviewPayment} className="space-y-2"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="action" value="approve" /><p className="text-sm text-muted">Activates premium for {pl.duration_days ? `${pl.duration_days} days` : "no expiry"} and sends the student a congratulations notification with the plan details.</p><SubmitButton pendingText="Approving…"><Icon name="check" size={15} />Approve payment</SubmitButton></form>
+        <form action={reviewPayment} className="space-y-2"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="action" value="reject" /><textarea name="note" className="input" rows={2} placeholder="Reason for rejecting (the student will see this)" required maxLength={500} /><SubmitButton className="btn text-danger" pendingText="Rejecting…"><Icon name="x" size={15} />Reject payment</SubmitButton></form></div>
+      : <form action={reviewPayment} className="space-y-2"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="action" value="refund" /><input name="note" className="input" placeholder="Refund note (optional)" maxLength={500} /><SubmitButton className="btn text-danger" pendingText="Refunding…">Refund and end premium access</SubmitButton></form>}</section>}</div>);
+}
